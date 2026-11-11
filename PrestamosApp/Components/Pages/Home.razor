@@ -1,0 +1,83 @@
+﻿@page "/"
+@using PrestamosApp.Data
+@using PrestamosApp.Models
+@inject BaseDatosService DB
+@inject NavigationManager Nav
+
+<div class="container p-3">
+    <!-- CABECERA -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h3 class="fw-bold text-dark">Mis Préstamos</h3>
+        <button class="btn btn-primary rounded-pill shadow-sm px-4" @onclick='() => Nav.NavigateTo("nuevo-prestamo")'>
+            + Nuevo Préstamo
+        </button>
+    </div>
+
+    @if (listaPrestamos == null)
+    {
+        <p><em>Cargando préstamos...</em></p>
+    }
+    else if (!listaPrestamos.Any())
+    {
+        <div class="alert alert-info rounded-4 text-center p-4">
+            <h5>No hay préstamos registrados</h5>
+            <p class="mb-0 text-muted">Presiona el botón de arriba para agregar al primer cliente.</p>
+        </div>
+    }
+    else
+    {
+        @foreach (var item in listaPrestamos)
+        {
+            <div class="card border-0 shadow-sm rounded-4 mb-3 p-3">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <h5 class="fw-bold mb-1">@item.ClienteNombre</h5>
+                        <p class="text-muted small mb-0">Préstamo inicial: C$ @item.Prestamo.MontoPrestado.ToString("N0")</p>
+                    </div>
+                    <span class="badge bg-success bg-opacity-10 text-success px-3 py-2 rounded-pill">Activo</span>
+                </div>
+
+                <div class="bg-light p-3 rounded-3 my-3">
+                    <div class="d-flex justify-content-between">
+                        <span class="text-muted small">Total con Interés:</span>
+                        <span class="fw-bold">C$ @item.Prestamo.TotalAPagar.ToString("N0")</span>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-end">
+                    <button class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-bold" @onclick='() => Nav.NavigateTo($"/detalle-prestamo/{item.Prestamo.Id}")'>
+                        📖 Ver Cuaderno / Detalle
+                    </button>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private class PrestamoConCliente
+    {
+        public Prestamo Prestamo { get; set; } = new();
+        public string ClienteNombre { get; set; } = string.Empty;
+    }
+
+    private List<PrestamoConCliente> listaPrestamos = new();
+
+    // Usamos OnParametersSetAsync para que se recargue cada vez que entres a la página principal
+    protected override async Task OnParametersSetAsync()
+    {
+        await CargarLista();
+    }
+
+    private async Task CargarLista()
+    {
+        var prestamos = await DB.ObtenerPrestamosAsync();
+        var clientes = await DB.ObtenerClientesAsync();
+
+        listaPrestamos = prestamos.Select(p => new PrestamoConCliente
+        {
+            Prestamo = p,
+            ClienteNombre = clientes.FirstOrDefault(c => c.Id == p.ClienteId)?.Nombre ?? "Cliente"
+        }).ToList();
+    }
+}

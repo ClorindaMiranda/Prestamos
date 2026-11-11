@@ -1,0 +1,404 @@
+﻿@page "/detalle-prestamo/{PrestamoId:int}"
+@using PrestamosApp.Models
+@using PrestamosApp.Data
+@inject BaseDatosService DB
+@inject NavigationManager Nav
+
+<div class="container p-3" style="max-width: 900px;">
+    <!-- Botón Volver -->
+    <button class="btn btn-link text-decoration-none p-0 mb-3 text-secondary" @onclick='() => Nav.NavigateTo("")'>
+        ← Volver a Mis Préstamos
+    </button>
+
+    @if (prestamo == null)
+    {
+        <p><em>Cargando detalles del préstamo...</em></p>
+    }
+    else
+    {
+        <!-- TARJETA DE CABECERA -->
+        <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 bg-white">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                @if (editandoNombre)
+                {
+                    <div class="d-flex gap-2 w-75">
+                        <input type="text" class="form-control rounded-3" @bind="nombreCliente" placeholder="Nombre o iniciales" />
+                        <button class="btn btn-success btn-sm rounded-3 px-3" @onclick="GuardarNombre">Guardar</button>
+                        <button class="btn btn-outline-secondary btn-sm rounded-3" @onclick="() => editandoNombre = false">Cancelar</button>
+                    </div>
+                }
+                else
+                {
+                    <div class="d-flex align-items-center gap-2">
+                        <h4 class="fw-bold mb-0">Cliente: @nombreCliente</h4>
+                        <button class="btn btn-light btn-sm rounded-circle p-1" title="Editar nombre" @onclick="() => editandoNombre = true">
+                            ✏️
+                        </button>
+                    </div>
+                }
+                <span class="badge bg-success bg-opacity-10 text-success px-3 py-2 rounded-pill">Activo</span>
+            </div>
+
+            @if (editandoPrestamo)
+            {
+                <div class="bg-light p-3 rounded-4 mb-3">
+                    <h6 class="fw-bold mb-3 text-primary">Editar Datos del Préstamo</h6>
+                    <div class="row g-3">
+                        <div class="col-md-3">
+                            <label class="form-label small text-muted">Monto Prestado (C$)</label>
+                            <input type="number" class="form-control rounded-3" @bind="tempMonto" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small text-muted">Interés Total (C$)</label>
+                            <input type="number" class="form-control rounded-3" @bind="tempInteres" placeholder="Ej: 8320" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small text-muted">Plazo (Meses)</label>
+                            <input type="number" class="form-control rounded-3" @bind="tempPlazo" />
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small text-muted">Fecha de Inicio (F.D.)</label>
+                            <input type="date" class="form-control rounded-3" @bind="tempFechaInicio" />
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-end gap-2 mt-3">
+                        <button class="btn btn-success btn-sm rounded-3 px-3" @onclick="GuardarPrestamoEditado">Guardar Cambios</button>
+                        <button class="btn btn-outline-secondary btn-sm rounded-3" @onclick="() => editandoPrestamo = false">Cancelar</button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="row text-center g-2 mt-2 bg-light p-3 rounded-4 position-relative">
+                    <button class="position-absolute top-0 end-0 m-2 btn btn-light btn-sm rounded-circle p-1 shadow-sm" style="width: 30px; height: 30px;" title="Editar préstamo" @onclick="IniciarEdicionPrestamo">
+                        ✏️
+                    </button>
+                    <div class="col-4 border-end">
+                        <span class="text-muted small d-block">Monto Prestado</span>
+                        <span class="fw-bold text-dark">C$ @prestamo.MontoPrestado.ToString("N0")</span>
+                    </div>
+                    <div class="col-4 border-end">
+                        <span class="text-muted small d-block">Interés Total (@prestamo.PorcentajeInteres%)</span>
+                        <span class="fw-bold text-dark">C$ @prestamo.MontoInteres.ToString("N0")</span>
+                    </div>
+                    <div class="col-4">
+                        <span class="text-muted small d-block">Total Inicial a Pagar</span>
+                        <span class="fw-bold text-danger">C$ @prestamo.TotalAPagar.ToString("N0")</span>
+                    </div>
+                </div>
+
+                <div class="d-flex justify-content-between text-muted small mt-3 px-1">
+                    <span><strong>F. Inicio (F.D.):</strong> @prestamo.FechaInicio.ToString("dd/MM/yyyy")</span>
+                    <span><strong>Plazo:</strong> @prestamo.PlazoMeses meses</span>
+                    <span><strong>F. Vencimiento (F.V.):</strong> @prestamo.FechaVencimiento.ToString("dd/MM/yyyy")</span>
+                </div>
+            }
+        </div>
+
+        <!-- BOTÓN DE IMPORTACIÓN -->
+        <button class="btn btn-outline-primary rounded-3 w-100 py-2 fw-bold shadow-sm mb-4" @onclick="ImportarDesdeArchivo">
+            📂 Importar Historial desde Archivo (CSV / Texto)
+        </button>
+
+        <!-- FORMULARIO DINÁMICO DE REGISTRO / EDICIÓN DE ABONO -->
+        <div class="card border-0 shadow-sm rounded-4 p-4 mb-4 @(esModoEdicionAbono ? "bg-warning bg-opacity-10 border border-warning" : "bg-primary text-white")">
+            <h5 class="fw-bold mb-3 @(esModoEdicionAbono ? "text-dark" : "text-white")">
+                @(esModoEdicionAbono ? "✏️ Editando Renglón Seleccionado" : "Registrar Nuevo Abono / Cuota")
+            </h5>
+            <div class="row g-3 align-items-end">
+                <div class="col-md-5">
+                    <label class="form-label small @(esModoEdicionAbono ? "text-muted" : "text-white-50")">Monto del Abono (C$)</label>
+                    <input type="number" class="form-control form-control-lg rounded-3 @(esModoEdicionAbono ? "" : "border-0")" @bind="nuevoMontoAbono" placeholder="Ej: 7300" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label small @(esModoEdicionAbono ? "text-muted" : "text-white-50")">Fecha del Abono</label>
+                    <input type="date" class="form-control form-control-lg rounded-3 @(esModoEdicionAbono ? "" : "border-0")" @bind="fechaAbonoSeleccionada" />
+                </div>
+                <div class="col-md-3">
+                    @if (esModoEdicionAbono)
+                    {
+                        <div class="d-flex gap-2">
+                            <button class="btn btn-success btn-lg w-100 fw-bold rounded-3 shadow-sm" @onclick="GuardarEdicionAbono">Actualizar</button>
+                            <button class="btn btn-outline-secondary btn-lg rounded-3" @onclick="CancelarEdicionAbono">X</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <button class="btn btn-light btn-lg w-100 fw-bold text-primary rounded-3 shadow-sm" @onclick="RegistrarAbono">
+                            + Guardar
+                        </button>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <!-- HISTORIAL DE RENGLONES -->
+        <h5 class="fw-bold mb-3">Historial de Renglones (Abonos)</h5>
+
+        @if (listaAbonos == null || !listaAbonos.Any())
+        {
+            <div class="alert alert-warning rounded-4 text-center p-3">
+                No hay abonos registrados todavía. El saldo pendiente actual es de <strong>C$ @prestamo.TotalAPagar.ToString("N0")</strong>.
+            </div>
+        }
+        else
+        {
+            <div class="card border-0 shadow-sm rounded-4 overflow-hidden">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 text-center">
+                        <thead class="table-light">
+                            <tr>
+                                <th class="text-start ps-4" style="width: 8%;">#</th>
+                                <th class="text-start" style="width: 25%;">Cuota / Abono</th>
+                                <th style="width: 25%;">Fecha (F. D.)</th>
+                                <th class="text-end" style="width: 27%;">Saldo Restante</th>
+                                <th class="text-center pe-4" style="width: 15%;">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @{
+                                int contador = 1;
+                            }
+                            @foreach (var abono in listaAbonos)
+                            {
+                                <tr class="@(abonoIdEnEdicion == abono.Id ? "table-warning" : "")">
+                                    <td class="text-start ps-4 fw-bold text-muted">@(contador++)</td>
+                                    <td class="text-start fw-bold text-success">C$ @abono.MontoAbonado.ToString("N0")</td>
+                                    <td class="text-muted">@abono.FechaAbono.ToString("dd/MM/yyyy")</td>
+                                    <td class="text-end fw-bold text-dark">C$ @abono.SaldoRestante.ToString("N0")</td>
+                                    <td class="text-center pe-4">
+                                        <button class="btn btn-sm btn-outline-primary rounded-circle me-1 p-1" style="width: 30px; height: 30px;" title="Editar renglón" @onclick="() => IniciarEdicionAbono(abono)">
+                                            ✏️
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-danger rounded-circle p-1" style="width: 30px; height: 30px;" title="Eliminar renglón" @onclick="() => EliminarAbono(abono.Id)">
+                                            🗑️
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter]
+    public int PrestamoId { get; set; }
+
+    private Prestamo? prestamo;
+    private string nombreCliente = "";
+    private bool editandoNombre = false;
+    private bool editandoPrestamo = false;
+
+    // Variables temporales préstamo
+    private decimal tempMonto;
+    private decimal tempInteres;
+    private decimal tempPorcentaje;
+    private int tempPlazo;
+    private DateTime tempFechaInicio;
+
+    // Manejo de abonos
+    private List<Abono> listaAbonos = new();
+    private decimal nuevoMontoAbono;
+    private DateTime fechaAbonoSeleccionada = DateTime.Now;
+
+    // Control de edición de abono específico
+    private bool esModoEdicionAbono = false;
+    private int abonoIdEnEdicion = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarDatos();
+    }
+
+    private async Task CargarDatos()
+    {
+        var prestamos = await DB.ObtenerPrestamosAsync();
+        prestamo = prestamos.FirstOrDefault(p => p.Id == PrestamoId);
+
+        if (prestamo != null)
+        {
+            var clientes = await DB.ObtenerClientesAsync();
+            var cliente = clientes.FirstOrDefault(c => c.Id == prestamo.ClienteId);
+            nombreCliente = cliente?.Nombre ?? "Cliente";
+
+            await RecalcularYObtenerAbonos();
+        }
+    }
+
+    private void IniciarEdicionPrestamo()
+    {
+        if (prestamo == null) return;
+        tempMonto = prestamo.MontoPrestado;
+        tempInteres = prestamo.MontoInteres; // Carga el interés actual
+        tempPlazo = prestamo.PlazoMeses;
+        tempFechaInicio = prestamo.FechaInicio;
+        editandoPrestamo = true;
+    }
+
+    private async Task GuardarPrestamoEditado()
+    {
+        if (prestamo == null) return;
+
+        prestamo.MontoPrestado = tempMonto;
+        prestamo.MontoInteres = tempInteres; // Aquí guarda el interés directo en córdobas (ej: 8320)
+        prestamo.TotalAPagar = prestamo.MontoPrestado + prestamo.MontoInteres; // Da los 21,320 exactos
+        prestamo.PlazoMeses = tempPlazo;
+        prestamo.FechaInicio = tempFechaInicio;
+        prestamo.FechaVencimiento = prestamo.FechaInicio.AddMonths(prestamo.PlazoMeses);
+
+        await DB.GuardarPrestamoAsync(prestamo);
+        editandoPrestamo = false;
+
+        await CargarDatos();
+        StateHasChanged();
+    }
+
+    private async Task RecalcularYObtenerAbonos()
+    {
+        if (prestamo == null) return;
+
+        var todosAbonos = await DB.ObtenerAbonosPorPrestamoAsync(PrestamoId);
+        todosAbonos = todosAbonos.OrderBy(a => a.FechaAbono).ThenBy(a => a.Id).ToList();
+
+        decimal saldoCorriente = prestamo.TotalAPagar;
+
+        foreach (var a in todosAbonos)
+        {
+            saldoCorriente -= a.MontoAbonado;
+            a.SaldoRestante = saldoCorriente;
+        }
+
+        listaAbonos = todosAbonos;
+    }
+
+    private async Task RegistrarAbono()
+    {
+        if (nuevoMontoAbono <= 0 || prestamo == null) return;
+
+        var abono = new Abono
+        {
+            PrestamoId = PrestamoId,
+            MontoAbonado = nuevoMontoAbono,
+            FechaAbono = fechaAbonoSeleccionada,
+            SaldoRestante = 0
+        };
+
+        await DB.GuardarAbonoAsync(abono);
+
+        nuevoMontoAbono = 0;
+        fechaAbonoSeleccionada = DateTime.Now;
+
+        await RecalcularYObtenerAbonos();
+    }
+
+    private void IniciarEdicionAbono(Abono abono)
+    {
+        esModoEdicionAbono = true;
+        abonoIdEnEdicion = abono.Id;
+        nuevoMontoAbono = abono.MontoAbonado;
+        fechaAbonoSeleccionada = abono.FechaAbono;
+    }
+
+    private async Task GuardarEdicionAbono()
+    {
+        if (nuevoMontoAbono <= 0) return;
+
+        var abono = listaAbonos.FirstOrDefault(a => a.Id == abonoIdEnEdicion);
+        if (abono != null)
+        {
+            abono.MontoAbonado = nuevoMontoAbono;
+            abono.FechaAbono = fechaAbonoSeleccionada;
+            await DB.GuardarAbonoAsync(abono);
+        }
+
+        CancelarEdicionAbono();
+        await RecalcularYObtenerAbonos();
+    }
+
+    private void CancelarEdicionAbono()
+    {
+        esModoEdicionAbono = false;
+        abonoIdEnEdicion = 0;
+        nuevoMontoAbono = 0;
+        fechaAbonoSeleccionada = DateTime.Now;
+    }
+
+    private async Task EliminarAbono(int abonoId)
+    {
+        var abono = listaAbonos.FirstOrDefault(a => a.Id == abonoId);
+        if (abono != null)
+        {
+            // Nota: Asegúrate de tener implementado BorrarAbonoAsync en tu BaseDatosService,
+            // o si usas sqlite-net, sería _database.DeleteAsync<Abono>(abonoId)
+            await DB.BorrarAbonoAsync(abono);
+            await RecalcularYObtenerAbonos();
+        }
+    }
+
+    private async Task GuardarNombre()
+    {
+        editandoNombre = false;
+        if (prestamo == null) return;
+
+        var clientes = await DB.ObtenerClientesAsync();
+        var cliente = clientes.FirstOrDefault(c => c.Id == prestamo.ClienteId);
+        if (cliente != null)
+        {
+            cliente.Nombre = nombreCliente;
+            await DB.GuardarClienteAsync(cliente);
+        }
+
+        await CargarDatos();
+        StateHasChanged();
+    }
+
+    private async Task ImportarDesdeArchivo()
+    {
+        if (prestamo == null) return;
+
+        try
+        {
+            var resultado = await Microsoft.Maui.Storage.FilePicker.Default.PickAsync(new PickOptions
+            {
+                PickerTitle = "Selecciona el archivo de la libreta (CSV)"
+            });
+
+            if (resultado != null)
+            {
+                using var stream = await resultado.OpenReadAsync();
+                using var reader = new StreamReader(stream);
+
+                while (!reader.EndOfStream)
+                {
+                    var linea = await reader.ReadLineAsync();
+                    if (string.IsNullOrWhiteSpace(linea)) continue;
+
+                    var partes = linea.Split(',');
+                    if (partes.Length >= 2 &&
+                        decimal.TryParse(partes[0], out decimal monto) &&
+                        DateTime.TryParse(partes[1], out DateTime fecha))
+                    {
+                        var abono = new Abono
+                        {
+                            PrestamoId = PrestamoId,
+                            MontoAbonado = monto,
+                            FechaAbono = fecha
+                        };
+                        await DB.GuardarAbonoAsync(abono);
+                    }
+                }
+
+                await RecalcularYObtenerAbonos();
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Error al importar: {ex.Message}");
+        }
+    }
+}

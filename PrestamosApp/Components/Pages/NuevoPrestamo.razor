@@ -1,0 +1,118 @@
+﻿@page "/nuevo-prestamo"
+@using PrestamosApp.Data
+@using PrestamosApp.Models
+@inject BaseDatosService DB
+@inject NavigationManager Nav
+
+<div class="container p-3" style="max-width: 600px;">
+    <h3 class="fw-bold mb-4">Registrar Nuevo Préstamo</h3>
+
+    <div class="card border-0 shadow-sm rounded-4 p-4">
+        <EditForm Model="@nuevoCliente" OnValidSubmit="GuardarDatos">
+
+            <!-- DATOS DEL CLIENTE -->
+            <h5 class="fw-bold text-primary mb-3">Datos del Cliente</h5>
+            <div class="mb-3">
+                <label class="form-label fw-bold">Nombre Completo</label>
+                <InputText class="form-control rounded-3 p-2" @bind-Value="nuevoCliente.Nombre" placeholder="Ej: Sisa" required />
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label fw-bold">Teléfono (Opcional)</label>
+                <InputText class="form-control rounded-3 p-2" @bind-Value="nuevoCliente.Telefono" placeholder="Ej: 8888-8888" />
+            </div>
+
+            <hr class="my-4" />
+
+            <!-- DATOS DEL PRÉSTAMO -->
+            <h5 class="fw-bold text-primary mb-3">Condiciones del Préstamo</h5>
+
+            <div class="mb-3">
+                <label class="form-label fw-bold">Monto Prestado (C$)</label>
+                <InputNumber class="form-control rounded-3 p-2" @bind-Value="nuevoPrestamo.MontoPrestado" placeholder="Ej: 13000" required />
+            </div>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-bold">Porcentaje Interés (%)</label>
+                    <InputNumber class="form-control rounded-3 p-2" @bind-Value="nuevoPrestamo.PorcentajeInteres" placeholder="Ej: 8 o 60" />
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label fw-bold">Plazo (Meses)</label>
+                    <InputNumber class="form-control rounded-3 p-2" @bind-Value="nuevoPrestamo.PlazoMeses" />
+                </div>
+            </div>
+
+            <!-- RESUMEN AUTOMÁTICO -->
+            <div class="alert alert-light border rounded-3 mt-3 p-3">
+                <div class="d-flex justify-content-between mb-2">
+                    <span class="text-muted">Interés Calculado (@nuevoPrestamo.PorcentajeInteres%):</span>
+                    <strong class="text-dark">C$ @CalcularInteres().ToString("N2")</strong>
+                </div>
+                <div class="d-flex justify-content-between mb-2">
+                    <span class="text-muted">Total a Pagar:</span>
+                    <strong class="text-danger">C$ @CalcularTotal().ToString("N2")</strong>
+                </div>
+                <div class="d-flex justify-content-between">
+                    <span class="text-muted">Cuota Semanal Sugerida (~):</span>
+                    <strong class="text-success fs-5">C$ @CalcularCuotaSemanal().ToString("N2")</strong>
+                </div>
+            </div>
+
+            <div class="d-flex gap-2 mt-4">
+                <button type="button" class="btn btn-outline-secondary rounded-pill w-50" @onclick='() => Nav.NavigateTo("")'>
+                    Cancelar
+                </button>
+                <button type="submit" class="btn btn-primary rounded-pill w-50">
+                    Guardar Préstamo
+                </button>
+            </div>
+
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    private Cliente nuevoCliente = new Cliente();
+    private Prestamo nuevoPrestamo = new Prestamo
+    {
+        PlazoMeses = 6,
+        MontoPrestado = 13000,
+        PorcentajeInteres = 8m, // Por defecto para probar al nuevo cliente
+        FechaInicio = DateTime.Now
+    };
+
+    private decimal CalcularInteres()
+    {
+        return nuevoPrestamo.MontoPrestado * (nuevoPrestamo.PorcentajeInteres / 100m);
+    }
+
+    private decimal CalcularTotal()
+    {
+        return nuevoPrestamo.MontoPrestado + CalcularInteres();
+    }
+
+    private decimal CalcularCuotaSemanal()
+    {
+        int semanasEstimadas = nuevoPrestamo.PlazoMeses * 4;
+        if (semanasEstimadas <= 0) return 0;
+        return CalcularTotal() / semanasEstimadas;
+    }
+
+    private async Task GuardarDatos()
+    {
+        // 1. Guardamos el cliente primero
+        await DB.GuardarClienteAsync(nuevoCliente);
+
+        // 2. Asignamos los valores calculados al préstamo
+        nuevoPrestamo.ClienteId = nuevoCliente.Id;
+        nuevoPrestamo.MontoInteres = CalcularInteres();
+        nuevoPrestamo.TotalAPagar = CalcularTotal();
+        nuevoPrestamo.FechaVencimiento = nuevoPrestamo.FechaInicio.AddMonths(nuevoPrestamo.PlazoMeses);
+
+        // 3. Guardamos el préstamo
+        await DB.GuardarPrestamoAsync(nuevoPrestamo);
+
+        Nav.NavigateTo("");
+    }
+}

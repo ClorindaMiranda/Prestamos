@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="PrestamosApp/PrestamosApp.csproj">
+    <Deploy Solution="Debug|*" />
+  </Project>
+</Solution>
